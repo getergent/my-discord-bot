@@ -5,7 +5,7 @@ const client = new Client({
 });
 
 // !!! ЗАПОЛНИТЕ СВОИ ДАННЫЕ !!!
-const TOKEN = 'ВАШ_ТОКЕН_БОТА'; 
+const TOKEN = process.env.TOKEN; 
 const GUILD_ID = 'ID_ВАШЕГО_СЕРВЕРА'; 
 
 client.once('ready', async () => {
@@ -187,3 +187,4 @@ __________________________________
 });
 
 client.login(TOKEN);
+
