@@ -5,9 +5,10 @@ const client = new Client({
 });
 
 // === НАСТРОЙКИ БЕЗОПАСНОСТИ И ID ===
-const TOKEN = process.env.TOKEN; // На 100% безопасно, токен берется из настроек хостинга!
-const GUILD_ID = '1404067371408293989'; // Замените на ID вашего сервера
-const ADMIN_LOG_CHANNEL_ID = '1516398548738900028'; // Канал, куда прилетают анкеты на проверку
+const TOKEN = process.env.TOKEN; // Абсолютно безопасно, токен берется из BotGhost (Secrets)
+const GUILD_ID = '1404067371408293989'; // Сюда ID вашего сервера
+const ADMIN_LOG_CHANNEL_ID = '1516398548738900028'; // Сюда ID закрытого канала для руководства
+const LEADER_ROLE_ID = '1425891057865982043'; // Сюда ID роли модераторов/админов, которые должны видеть открытый тикет!
 
 client.once('ready', async () => {
     console.log(`Бот ${client.user.tag} успешно запущен!`);
@@ -29,7 +30,7 @@ client.once('ready', async () => {
 client.on('interactionCreate', async interaction => {
     if (!interaction.isCommand() && !interaction.isStringSelectMenu() && !interaction.isModalSubmit() && !interaction.isButton()) return;
 
-    // 1. ОТПРАВКА ГЛАВНОЙ ПАНЕЛИ
+    // 1. ОТПРАВКА ГЛАВНОЙ ПАНЕЛИ С ВЫБОРОМ
     if (interaction.isCommand() && interaction.commandName === 'ticket-setup') {
         const ticketEmbed = new EmbedBuilder()
             .setColor('#ffb7c5')
@@ -49,7 +50,7 @@ client.on('interactionCreate', async interaction => {
         await interaction.reply({ embeds: [ticketEmbed], components: [row] });
     }
 
-    // 2. ОТКРЫТИЕ РАЗНЫХ АНКЕТ С РАЗНЫМИ ВОПРОСАМИ
+    // 2. ОТКРЫТИЕ РАЗНЫХ АНКЕТ ДЛЯ КАЖДОГО НАПРАВЛЕНИЯ
     if (interaction.isStringSelectMenu() && interaction.customId === 'ticket_select') {
         const selectedValue = interaction.values[0];
 
@@ -64,9 +65,9 @@ client.on('interactionCreate', async interaction => {
 
         if (selectedValue === 'ticket_mrp') {
             const modalMRP = new ModalBuilder().setCustomId('modal_mrp').setTitle('Заявка: Medium RolePlay');
-            const nicknameInput = new TextInputBuilder().setCustomId('mrp_nick').setLabel('Ваш игровой ник (Имя_Фамилия)').setStyle(TextInputStyle.Short).setPlaceholder('Пример: Ivan_Ivanov').setRequired(true);
+            const nicknameInput = new TextInputBuilder().setCustomId('mrp_nick').setLabel('Ваш игровой ник (Имя_Фамилия)').setStyle(TextInputStyle.Short).setRequired(true);
             const ageInput = new TextInputBuilder().setCustomId('mrp_age').setLabel('Ваш реальный возраст?').setStyle(TextInputStyle.Short).setRequired(true);
-            const rpInput = new TextInputBuilder().setCustomId('mrp_term').setLabel('Что такое МГ, ТК, СК?').setStyle(TextInputStyle.Paragraph).setPlaceholder('Расшифруйте термины...').setRequired(true);
+            const rpInput = new TextInputBuilder().setCustomId('mrp_term').setLabel('Что такое МГ, ТК, СК?').setStyle(TextInputStyle.Paragraph).setRequired(true);
             modalMRP.addComponents(new ActionRowBuilder().addComponents(nicknameInput), new ActionRowBuilder().addComponents(ageInput), new ActionRowBuilder().addComponents(rpInput));
             return await interaction.showModal(modalMRP);
         }
@@ -103,102 +104,45 @@ client.on('interactionCreate', async interaction => {
         }
 
         const adminEmbed = new EmbedBuilder()
-            .setColor('#98fb98') // Салатовый цвет (новая анкета)
+            .setColor('#98fb98')
             .setTitle(`Новая анкета: ${titleText}`)
             .setDescription(`**Кандидат:** ${member} (ID: \`${member.id}\`)\n**Направление:** \`${channelPrefix}\`\n\n${infoText}`)
             .setTimestamp();
 
-        // Безопасное разделение ID через слэш для кнопок модерации
+        // Важно: Кнопки теперь используют дефис для четкого разделения данных без багов
         const adminRow = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`approve/${member.id}/${channelPrefix}`).setLabel('Принять (Создать тикет) ✅').setStyle(ButtonStyle.Success),
-            new ButtonBuilder().setCustomId(`deny/${member.id}`).setLabel('Отклонить ❌').setStyle(ButtonStyle.Danger)
+            new ButtonBuilder().setCustomId(`approve-${member.id}-${channelPrefix}`).setLabel('Принять (Создать тикет) ✅').setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId(`deny-${member.id}`).setLabel('Отклонить ❌').setStyle(ButtonStyle.Danger)
         );
 
         try {
             const adminChannel = await interaction.guild.channels.fetch(ADMIN_LOG_CHANNEL_ID);
             await adminChannel.send({ embeds: [adminEmbed], components: [adminRow] });
-            await interaction.reply({ content: '✨ Ваша анкета успешно отправлена на рассмотрение руководству! Ожидайте вердикта.', ephemeral: true });
+            await interaction.reply({ content: '✨ Ваша анкета успешно отправлена на рассмотрение руководству! Ожидайте решения.', ephemeral: true });
         } catch (err) {
             console.error(err);
-            await interaction.reply({ content: '❌ Ошибка отправки. Проверьте ID админ-канала в коде.', ephemeral: true });
+            await interaction.reply({ content: '❌ Ошибка отправки. Проверьте правильность ID закрытого канала для руководства.', ephemeral: true });
         }
     }
-                   ],
-                });
-    // 4. ОБРАБОТКА КНОПОК РУКОВОДСТВА (ПРИНЯТЬ / ОТКЛОНИТЬ)
+
+    // 4. КНОПКИ РУКОВОДСТВА (ПРИНЯТЬ С ТИКЕТОМ ИЛИ ОТКЛОНИТЬ)
     if (interaction.isButton()) {
         const customId = interaction.customId;
 
-        // Если руководство нажало ПРИНЯТЬ -> Создается тикет-канал
-        if (customId.startsWith('approve/')) {
-            const parts = customId.split('/');
-            const userId = parts[1];
-            const channelPrefix = parts[2];
+        // ЛОГИКА НАЖАТИЯ КНОПКИ «ПРИНЯТЬ»
+        if (customId.startsWith('approve-')) {
+            const parts = customId.split('-');
+            const userId = parts[1]; // ИСПРАВЛЕНО: Четкий индекс для ID кандидата
+            const channelPrefix = parts[2]; // ИСПРАВЛЕНО: Четкий индекс для префикса канала
             const guild = interaction.guild;
 
             try {
                 const targetMember = await guild.members.fetch(userId);
                 
-                // Создаем приватный текстовый канал
+                // Создаем приватный канал
                 const ticketChannel = await guild.channels.create({
                     name: `${channelPrefix}-${targetMember.user.username}`,
                     type: ChannelType.GuildText,
                     permissionOverwrites: [
-                        { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] }, // Закрыто для всех
+                        { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] }, // Прячем от всех
                         { id: targetMember.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }, // Доступ кандидату
-                        { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] } // Доступ админу
-                    ],
-                });
-
-                const closeRow = new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('close_ticket').setLabel('Закрыть тикет 🔒').setStyle(ButtonStyle.Danger)
-                );
-
-                // Берем первый (индекс 0) Embed из отправленного руководству сообщения
-                const oldEmbed = interaction.message.embeds[0];
-                
-                const ticketEmbed = new EmbedBuilder()
-                    .setColor('#ffb7c5')
-                    .setTitle('🎉 Ваша заявка допущена до этапа интервью!')
-                    .setDescription(`Добро пожаловать в ваш личный тикет, ${targetMember}!\nРуководитель ${interaction.user} открыл это обращение для обсуждения вашей анкеты.\n\n${oldEmbed.description || ''}`)
-                    .setTimestamp();
-
-                await ticketChannel.send({ content: `${targetMember} | ${interaction.user}`, embeds: [ticketEmbed], components: [closeRow] });
-
-                // Обновляем карточку в канале руководства (красим в серый и убираем кнопки)
-                const updatedEmbed = EmbedBuilder.from(oldEmbed)
-                    .setColor('#2f3136')
-                    .setTitle(`🟢 ОДОБРЕНО (Администратор: ${interaction.user.username})`);
-                
-                await interaction.update({ embeds: [updatedEmbed], components: [] });
-
-            } catch (err) {
-                console.error(err);
-                await interaction.reply({ content: '❌ Ошибка: пользователь покинул сервер или у бота нет прав на каналы.', ephemeral: true });
-            }
-        }
-
-        // Если руководство нажало ОТКЛОНИТЬ
-        if (customId.startsWith('deny/')) {
-            const oldEmbed = interaction.message.embeds[0];
-            
-            // Красим карточку в красный цвет и убираем кнопки
-            const updatedEmbed = EmbedBuilder.from(oldEmbed)
-                .setColor('#ff4d4d')
-                .setTitle(`🔴 ОТКЛОНЕНО (Администратор: ${interaction.user.username})`);
-            
-            await interaction.update({ embeds: [updatedEmbed], components: [] });
-        }
-
-        // Кнопка закрытия самого тикета
-        if (customId === 'close_ticket') {
-            await interaction.reply('Тикет закроется и будет удален через 5 секунд...');
-            setTimeout(() => {
-                interaction.channel.delete().catch(err => console.error('Не удалось удалить канал:', err));
-            }, 5000);
-        }
-    }
-}); // Конец взаимодействия взаимодействия interactionCreate
-
-client.login(TOKEN);
-
