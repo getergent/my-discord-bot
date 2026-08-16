@@ -123,7 +123,8 @@ client.on('interactionCreate', async interaction => {
             await interaction.reply({ content: '❌ Ошибка отправки. Проверьте ID админ-канала в коде.', ephemeral: true });
         }
     }
-
+                   ],
+                });
     // 4. ОБРАБОТКА КНОПОК РУКОВОДСТВА (ПРИНЯТЬ / ОТКЛОНИТЬ)
     if (interaction.isButton()) {
         const customId = interaction.customId;
@@ -145,7 +146,59 @@ client.on('interactionCreate', async interaction => {
                     permissionOverwrites: [
                         { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] }, // Закрыто для всех
                         { id: targetMember.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }, // Доступ кандидату
-                        { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] } // Доступ админу, кто нажал кнопку
+                        { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] } // Доступ админу
                     ],
                 });
-const closeRow = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('close_ticket').setLabel('Закрыть тикет 🔒').setStyle(ButtonStyle.Danger));const oldEmbed = interaction.message.embeds[0];const ticketEmbed = new EmbedBuilder().setColor('#ffb7c5').setTitle('🎉 Ваша заявка допущена до этапа интервью!').setDescription(Добро пожаловать в ваш личный тикет, ${targetMember}!\nРуководитель ${interaction.user} открыл это обращение для обсуждения вашей анкеты.\n\n${oldEmbed.description}).setTimestamp();await ticketChannel.send({ content: ${targetMember} | ${interaction.user}, embeds: [ticketEmbed], components: [closeRow] });// Обновляем карточку в канале руководства (красим в серый и убираем кнопки)const updatedEmbed = EmbedBuilder.from(oldEmbed).setColor('#2f3136').setTitle(🟢 ОДОБРЕНО (Администратор: ${interaction.user.username}));await interaction.update({ embeds: [updatedEmbed], components: [] });} catch (err) {console.error(err);await interaction.reply({ content: '❌ Ошибка: пользователь покинул сервер или у бота нет прав на каналы.', ephemeral: true });}}// Если руководство нажало ОТКЛОНИТЬif (customId.startsWith('deny/')) {const oldEmbed = interaction.message.embeds[0];// Красим карточку в красный цвет и убираем кнопкиconst updatedEmbed = EmbedBuilder.from(oldEmbed).setColor('#ff4d4d').setTitle(🔴 ОТКЛОНЕНО (Администратор: ${interaction.user.username}));await interaction.update({ embeds: [updatedEmbed], components: [] });}// Кнопка закрытия самого тикетаif (customId === 'close_ticket') {await interaction.reply('Тикет закроется и будет удален через 5 секунд...');setTimeout(() => interaction.channel.delete(), 5000);}}});client.login(TOKEN);
+
+                const closeRow = new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('close_ticket').setLabel('Закрыть тикет 🔒').setStyle(ButtonStyle.Danger)
+                );
+
+                // Берем первый (индекс 0) Embed из отправленного руководству сообщения
+                const oldEmbed = interaction.message.embeds[0];
+                
+                const ticketEmbed = new EmbedBuilder()
+                    .setColor('#ffb7c5')
+                    .setTitle('🎉 Ваша заявка допущена до этапа интервью!')
+                    .setDescription(`Добро пожаловать в ваш личный тикет, ${targetMember}!\nРуководитель ${interaction.user} открыл это обращение для обсуждения вашей анкеты.\n\n${oldEmbed.description || ''}`)
+                    .setTimestamp();
+
+                await ticketChannel.send({ content: `${targetMember} | ${interaction.user}`, embeds: [ticketEmbed], components: [closeRow] });
+
+                // Обновляем карточку в канале руководства (красим в серый и убираем кнопки)
+                const updatedEmbed = EmbedBuilder.from(oldEmbed)
+                    .setColor('#2f3136')
+                    .setTitle(`🟢 ОДОБРЕНО (Администратор: ${interaction.user.username})`);
+                
+                await interaction.update({ embeds: [updatedEmbed], components: [] });
+
+            } catch (err) {
+                console.error(err);
+                await interaction.reply({ content: '❌ Ошибка: пользователь покинул сервер или у бота нет прав на каналы.', ephemeral: true });
+            }
+        }
+
+        // Если руководство нажало ОТКЛОНИТЬ
+        if (customId.startsWith('deny/')) {
+            const oldEmbed = interaction.message.embeds[0];
+            
+            // Красим карточку в красный цвет и убираем кнопки
+            const updatedEmbed = EmbedBuilder.from(oldEmbed)
+                .setColor('#ff4d4d')
+                .setTitle(`🔴 ОТКЛОНЕНО (Администратор: ${interaction.user.username})`);
+            
+            await interaction.update({ embeds: [updatedEmbed], components: [] });
+        }
+
+        // Кнопка закрытия самого тикета
+        if (customId === 'close_ticket') {
+            await interaction.reply('Тикет закроется и будет удален через 5 секунд...');
+            setTimeout(() => {
+                interaction.channel.delete().catch(err => console.error('Не удалось удалить канал:', err));
+            }, 5000);
+        }
+    }
+}); // Конец взаимодействия взаимодействия interactionCreate
+
+client.login(TOKEN);
+
