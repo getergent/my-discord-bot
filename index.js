@@ -4,9 +4,9 @@ const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
 });
 
-// === ОБЯЗАТЕЛЬНО ЗАПОЛНИТЕ ЭТИ ДАННЫЕ В КАВЫЧКАХ ===
-const TOKEN = process.env.TOKEN; // Не трогайте, токен безопасно берется из настроек хостинга
-const GUILD_ID = '1404067371408293989'; // Сюда ID вашего сервера
+// === НАСТРОЙКИ БЕЗОПАСНОСТИ И ID (Впиши свои данные в кавычки) ===
+const TOKEN = process.env.TOKEN; // 100% Безопасно! Токен берется из настроек хостинга (Variables)
+const GUILD_ID = '1404067371408293989'; // Сюда ID твоего сервера
 const ADMIN_LOG_CHANNEL_ID = '1516398548738900028'; // Сюда ID закрытого канала для руководства
 const LEADER_ROLE_ID = '1425891057865982043'; // Сюда ID роли администрации, которая должна видеть тикет
 
@@ -30,7 +30,7 @@ client.once('ready', async () => {
 client.on('interactionCreate', async interaction => {
     if (!interaction.isCommand() && !interaction.isStringSelectMenu() && !interaction.isModalSubmit() && !interaction.isButton()) return;
 
-    // 1. ОТПРАВКА ГЛАВНОЙ ПАНЕЛИ
+    // 1. ОТПРАВКА ГЛАВНОЙ ПАНЕЛИ С ВЫБОРОМ
     if (interaction.isCommand() && interaction.commandName === 'ticket-setup') {
         const ticketEmbed = new EmbedBuilder()
             .setColor('#ffb7c5')
@@ -50,7 +50,7 @@ client.on('interactionCreate', async interaction => {
         await interaction.reply({ embeds: [ticketEmbed], components: [row] });
     }
 
-    // 2. ОТКРЫТИЕ РАЗНЫХ АНКЕТ
+    // 2. ОТКРЫТИЕ РАЗНЫХ АНКЕТ ДЛЯ КАЖДОГО НАПРАВЛЕНИЯ
     if (interaction.isStringSelectMenu() && interaction.customId === 'ticket_select') {
         const selectedValue = interaction.values[0];
 
@@ -82,7 +82,7 @@ client.on('interactionCreate', async interaction => {
         }
     }
 
-    // 3. ОТПРАВКА АНКЕТЫ РУКОВОДСТВУ (БЕЗ СОЗДАНИЯ ТИКЕТА ДЛЯ ЮЗЕРА!)
+    // 3. ОТПРАВКА ЗАПОЛНЕННОЙ АНКЕТЫ В КАНАЛ РУКОВОДСТВА
     if (interaction.isModalSubmit()) {
         const member = interaction.member;
         let titleText = '';
@@ -105,11 +105,10 @@ client.on('interactionCreate', async interaction => {
 
         const adminEmbed = new EmbedBuilder()
             .setColor('#98fb98')
-            .setTitle(`Новая анкета: ${titleText}`)
+            .setTitle(`Новая анкетка: ${titleText}`)
             .setDescription(`**Кандидат:** ${member} (ID: \`${member.id}\`)\n**Направление:** \`${channelPrefix}\`\n\n${infoText}`)
             .setTimestamp();
 
-        // Разделяем через дефис для стабильности взаимодействия
         const adminRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(`approve-${member.id}-${channelPrefix}`).setLabel('Принять (Создать тикет) ✅').setStyle(ButtonStyle.Success),
             new ButtonBuilder().setCustomId(`deny-${member.id}`).setLabel('Отклонить ❌').setStyle(ButtonStyle.Danger)
@@ -118,27 +117,27 @@ client.on('interactionCreate', async interaction => {
         try {
             const adminChannel = await interaction.guild.channels.fetch(ADMIN_LOG_CHANNEL_ID);
             await adminChannel.send({ embeds: [adminEmbed], components: [adminRow] });
-            await interaction.reply({ content: '✨ Ваша анкета успешно отправлена на рассмотрение руководству! Ожидайте решения.', ephemeral: true });
+            await interaction.reply({ content: '✨ Ваша анкетка улетела руководству! Ждите решения.', ephemeral: true });
         } catch (err) {
             console.error(err);
-            await interaction.reply({ content: '❌ Ошибка отправки. Проверьте ID закрытого канала для руководства.', ephemeral: true });
+            await interaction.reply({ content: '❌ Ошибка отправки. Проверьте ID админ-канала.', ephemeral: true });
         }
     }
 
-    // 4. КНОПКИ МОДЕРАЦИИ
+    // 4. КНОПКИ РУКОВОДСТВА (ПРИНЯТЬ С ТИКЕТОМ ИЛИ ОТКЛОНИТЬ)
     if (interaction.isButton()) {
         const customId = interaction.customId;
 
         if (customId.startsWith('approve-')) {
             const parts = customId.split('-');
-            const userId = parts[1];
-            const channelPrefix = parts[2];
+            const userId = parts[1]; // Получаем корректный ID кандидата
+            const channelPrefix = parts[2]; // Получаем префикс направления
             const guild = interaction.guild;
 
             try {
                 const targetMember = await guild.members.fetch(userId);
                 
-                // Вот теперь по кнопке создаётся приватный тикет!
+                // Создаем приватный канал тикета
                 const ticketChannel = await guild.channels.create({
                     name: `${channelPrefix}-${targetMember.user.username}`,
                     type: ChannelType.GuildText,
